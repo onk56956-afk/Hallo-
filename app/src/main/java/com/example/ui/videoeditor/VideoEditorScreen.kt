@@ -201,12 +201,23 @@ fun VideoEditorScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(if (aiSuggestionState is UiState.Loading) "Analyzing..." else "Auto-Apply AI Edits")
                     }
-                    if (aiSuggestionState is UiState.Success) {
-                        Text(
-                            (aiSuggestionState as UiState.Success).data.summaryNote,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    when (val aiState = aiSuggestionState) {
+                        is UiState.Success -> {
+                            Text(
+                                aiState.data.summaryNote,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        is UiState.Error -> {
+                            Text(
+                                text = aiState.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("video_editor_ai_error_banner")
+                            )
+                        }
+                        else -> Unit
                     }
                 }
             }
@@ -326,7 +337,22 @@ fun VideoEditorScreen(
                     }
                 }
                 is UiState.Error -> {
-                    Text(state.message, color = MaterialTheme.colorScheme.error)
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("video_editor_error_banner")
+                    ) {
+                        Text(
+                            text = state.message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
                 is UiState.Success -> {
                     val file = state.data

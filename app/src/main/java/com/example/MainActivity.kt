@@ -183,7 +183,7 @@ private fun StudioShell(
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
 
-    val aiRepository = remember { AiRepository() }
+    val aiRepository = remember(appContext) { AiRepository(appContext) }
     val prefsStore = remember(appContext) { UserPreferencesStore(appContext) }
 
     val pendingOAuthUri by incomingOAuthUriFlow.collectAsStateWithLifecycle()

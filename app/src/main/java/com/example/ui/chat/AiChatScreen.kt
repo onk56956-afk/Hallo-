@@ -385,7 +385,9 @@ fun AiChatScreen(
                             Surface(
                                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
                                 shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("chat_error_banner")
                             ) {
                                 Text(
                                     text = gen.message,

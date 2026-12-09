@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -317,6 +318,23 @@ fun TypographyReelScreen(
                 }
             }
 
+            if (suggestionState is UiState.Error) {
+                Surface(
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("typo_ai_error_banner")
+                ) {
+                    Text(
+                        text = (suggestionState as UiState.Error).message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             // 24+ Fonts Horizontal Selector
             Text("Select Font (${FontCatalog.allReelFonts.size} Bundled Google Fonts)", style = MaterialTheme.typography.titleMedium)
             Row(
@@ -450,7 +468,20 @@ fun TypographyReelScreen(
                     }
                 }
                 is UiState.Error -> {
-                    Text(state.message, color = MaterialTheme.colorScheme.error)
+                    Surface(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("typo_export_error_banner")
+                    ) {
+                        Text(
+                            text = state.message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
                 is UiState.Success -> {
                     val file = state.data

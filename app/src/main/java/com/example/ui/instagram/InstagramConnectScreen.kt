@@ -252,7 +252,20 @@ fun InstagramConnectScreen(
                     }
                 }
                 is UiState.Error -> {
-                    Text(aState.message, color = MaterialTheme.colorScheme.error)
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = aState.message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
                 is UiState.Success -> {
                     val data = aState.data
@@ -320,6 +333,15 @@ fun InstagramConnectScreen(
                         Icon(Icons.Filled.AutoAwesome, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(if (captionState is UiState.Loading) "Writing..." else "AI Suggest Caption + Hashtags")
+                    }
+
+                    if (captionState is UiState.Error) {
+                        Text(
+                            text = (captionState as UiState.Error).message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.testTag("ig_caption_error_banner")
+                        )
                     }
 
                     OutlinedTextField(

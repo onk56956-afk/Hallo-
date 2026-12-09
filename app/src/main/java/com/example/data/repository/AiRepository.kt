@@ -1,8 +1,12 @@
 package com.example.data.repository
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.firebase.forceFirebaseDisabledForTest
+import com.example.firebase.isFirebaseConfigured
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -94,7 +98,22 @@ data class AppBuilderResult(
     val kotlinCode: String
 )
 
-class AiRepository {
+class AiRepository(
+    private val appContext: Context? = null
+) {
+
+    private fun ensureFirebaseAiReady() {
+        val ready = if (appContext != null) {
+            isFirebaseConfigured(appContext)
+        } else {
+            !forceFirebaseDisabledForTest && runCatching { FirebaseApp.getInstance() }.isSuccess
+        }
+        if (!ready) {
+            throw IllegalStateException(
+                "Gemini AI requires Firebase config (app/google-services.json). Download the APK from AI Studio, or add app/google-services.json to your GitHub repo and rebuild."
+            )
+        }
+    }
 
     private fun createTextModel(
         modelName: String,
@@ -295,6 +314,7 @@ class AiRepository {
         languageMode: String,
         onChunk: (String) -> Unit
     ): String {
+        ensureFirebaseAiReady()
         val langInstruction = when (languageMode) {
             "HINDI" -> "Respond in natural Hindi (Devanagari script)."
             "ENGLISH" -> "Respond in clear English."
@@ -324,6 +344,7 @@ class AiRepository {
     }
 
     suspend fun generateImage(prompt: String): Bitmap? {
+        ensureFirebaseAiReady()
         return withTimeout(IMAGE_TIMEOUT_MS) {
             val response = imageModel.generateContent(prompt)
             response.candidates.firstOrNull()
@@ -337,6 +358,7 @@ class AiRepository {
         languageMode: String,
         photoCount: Int
     ): VideoScenePlan {
+        ensureFirebaseAiReady()
         val fullPrompt = buildString {
             append("Create a 3-to-4 scene short video production plan for: \"$prompt\". ")
             append("Narration language: $languageMode. ")
@@ -374,6 +396,7 @@ class AiRepository {
     }
 
     suspend fun suggestTypographyStyle(quoteText: String): TypographySuggestion {
+        ensureFirebaseAiReady()
         val prompt = "Recommend the best kinetic typography reel design for this quote: \"$quoteText\". " +
             "Pick an expressive fontId, animationStyle (JUMP, WORD_POP, TYPEWRITER, NEON_PULSE, or SLIDE_UP), " +
             "matching dark background hex, high-contrast accent hex, text hex, BPM, and caption."
@@ -399,6 +422,7 @@ class AiRepository {
     }
 
     suspend fun suggestVideoEdits(goalPrompt: String): VideoEditRecommendation {
+        ensureFirebaseAiReady()
         val prompt = "User wants to edit their video with goal: \"$goalPrompt\". " +
             "Recommend filterName (ORIGINAL, CYBER_PURPLE, WARM_SUNSET, NOIR_BW, VIVID_BOOST, VINTAGE), " +
             "speedMultiplier (0.5, 0.75, 1.0, 1.25, 1.5), aspectRatio (9:16 or 16:9), subtitleText, enhanceQuality, and summaryNote."
@@ -423,6 +447,7 @@ class AiRepository {
     }
 
     suspend fun generateInstagramCaption(topic: String, mediaType: String): InstagramCaptionSuggestion {
+        ensureFirebaseAiReady()
         val prompt = "Write a high-engagement Instagram $mediaType caption and hashtags in Hinglish/English for: \"$topic\"."
         val jsonStr = runWithFallback(primaryIgModel, fallbackIgModel) { model ->
             val buffer = StringBuilder()
@@ -440,6 +465,7 @@ class AiRepository {
     }
 
     suspend fun buildAppFromPrompt(prompt: String): AppBuilderResult {
+        ensureFirebaseAiReady()
         val fullPrompt = "Design and write Jetpack Compose Android app code for: \"$prompt\". " +
             "Choose the closest interactive templateType among: CALCULATOR, TODO, TIMER, CONVERTER, COUNTER, QUIZ. " +
             "Provide clean Material 3 Jetpack Compose Kotlin code in kotlinCode, expressive Dark Purple + Orange colors, and 4-8 actionLabels."
