@@ -28,6 +28,7 @@ import com.example.data.preferences.UserPreferencesStore
 import com.example.data.repository.AiRepository
 import com.example.data.repository.StudioRepository
 import com.example.firebase.configureAppCheck
+import com.example.firebase.isFirebaseConfigured
 import com.example.permissions.StartupPermissions
 import com.example.ui.appbuilder.AppBuilderScreen
 import com.example.ui.appbuilder.AppBuilderViewModel
@@ -97,6 +98,32 @@ private fun HimanshuAiAppRoot(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val firebaseReady = remember(context) { isFirebaseConfigured(context) }
+
+    if (!firebaseReady) {
+        var offlineStudioActive by remember { mutableStateOf(false) }
+        if (!offlineStudioActive) {
+            AuthScreen(
+                firebaseConfigured = false,
+                onAuthSuccess = {},
+                onOpenOfflineStudio = { offlineStudioActive = true }
+            )
+        } else {
+            key("local_creator") {
+                StudioShell(
+                    uid = "local_creator",
+                    displayName = "Himanshu",
+                    email = "",
+                    studioRepository = remember { StudioRepository.offlineFallback() },
+                    incomingOAuthUriFlow = incomingOAuthUriFlow,
+                    onConsumeOAuthUri = onConsumeOAuthUri,
+                    onSignOut = { offlineStudioActive = false }
+                )
+            }
+        }
+        return
+    }
+
     val auth = remember { Firebase.auth }
     var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }
 
@@ -113,14 +140,19 @@ private fun HimanshuAiAppRoot(
     val user = currentUser
     if (user == null) {
         AuthScreen(
+            firebaseConfigured = true,
             onAuthSuccess = {
                 currentUser = auth.currentUser
             }
         )
     } else {
+        val appContext = context.applicationContext
         key(user.uid) {
-            AuthenticatedStudioShell(
-                user = user,
+            StudioShell(
+                uid = user.uid,
+                displayName = user.displayName.orEmpty().ifBlank { "Himanshu" },
+                email = user.email.orEmpty(),
+                studioRepository = remember(appContext) { StudioRepository(appContext) },
                 incomingOAuthUriFlow = incomingOAuthUriFlow,
                 onConsumeOAuthUri = onConsumeOAuthUri,
                 onSignOut = {
@@ -137,8 +169,11 @@ private fun HimanshuAiAppRoot(
 }
 
 @Composable
-private fun AuthenticatedStudioShell(
-    user: FirebaseUser,
+private fun StudioShell(
+    uid: String,
+    displayName: String,
+    email: String,
+    studioRepository: StudioRepository,
     incomingOAuthUriFlow: MutableStateFlow<Uri?>,
     onConsumeOAuthUri: () -> Unit,
     onSignOut: () -> Unit
@@ -148,7 +183,6 @@ private fun AuthenticatedStudioShell(
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
 
-    val studioRepository = remember(appContext) { StudioRepository(appContext) }
     val aiRepository = remember { AiRepository() }
     val prefsStore = remember(appContext) { UserPreferencesStore(appContext) }
 
@@ -163,7 +197,7 @@ private fun AuthenticatedStudioShell(
     }
 
     // Request all runtime permissions (Camera, Mic, Gallery/Media, Notification, Location, Bluetooth) on first launch
-    LaunchedEffect(user.uid) {
+    LaunchedEffect(uid) {
         val alreadyPrompted = prefsStore.runtimePermissionsPrompted.first()
         if (!alreadyPrompted && !StartupPermissions.hasAllCoreRuntimePermissions(context)) {
             runtimePermissionsLauncher.launch(StartupPermissions.runtimePermissionsList())
@@ -178,10 +212,6 @@ private fun AuthenticatedStudioShell(
             }
         }
     }
-
-    val uid = user.uid
-    val displayName = user.displayName.orEmpty().ifBlank { "Himanshu" }
-    val email = user.email.orEmpty()
 
     NavHost(
         navController = navController,

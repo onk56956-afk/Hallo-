@@ -26,17 +26,22 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 class StudioRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val db: FirebaseFirestore?,
+    private val auth: FirebaseAuth?
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+        db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        auth = Firebase.auth
     )
 
+    companion object {
+        fun offlineFallback(): StudioRepository = StudioRepository(db = null, auth = null)
+    }
+
     private fun requireUserId(): String {
-        return auth.currentUser?.uid
+        return auth?.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
@@ -51,17 +56,22 @@ class StudioRepository(
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
         val exceptionToLog = firestoreError ?: (error as? Exception)
-        if (exceptionToLog != null && auth.currentUser?.uid == expectedUid) {
+        if (exceptionToLog != null && auth?.currentUser?.uid == expectedUid) {
             handleFirestoreError(exceptionToLog, operationType, path)
         }
     }
 
     fun observeUserProfile(userId: String): Flow<UserProfile?> = flow {
+        val firestore = db
+        if (firestore == null || auth == null) {
+            emit(UserProfile(userId = userId, displayName = "Himanshu"))
+            return@flow
+        }
         val uid = requireUserId()
         check(uid == userId) { "User ID mismatch" }
         val path = "users/$uid"
         emitAll(
-            db.collection("users").document(uid)
+            firestore.collection("users").document(uid)
                 .snapshots()
                 .map { snapshot ->
                     if (snapshot.exists()) {
@@ -83,11 +93,13 @@ class StudioRepository(
         displayName: String,
         email: String
     ): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
+        if (auth == null) return Result.success(Unit)
         val path = "users/$userId"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Refusing cross-user profile write." }
-            val docRef = db.collection("users").document(uid)
+            val docRef = firestore.collection("users").document(uid)
             val snap = docRef.get().await()
             if (!snap.exists()) {
                 val safeName = displayName.trim().ifBlank { "Himanshu" }.take(100)
@@ -127,11 +139,13 @@ class StudioRepository(
         totalViews: Long,
         totalLikes: Long
     ): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
+        if (auth == null) return Result.success(Unit)
         val path = "users/$userId"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Refusing cross-user profile update." }
-            val docRef = db.collection("users").document(uid)
+            val docRef = firestore.collection("users").document(uid)
             val snap = docRef.get().await()
             if (!snap.exists()) {
                 ensureUserProfile(
@@ -162,11 +176,16 @@ class StudioRepository(
     }
 
     fun observeChatHistory(userId: String): Flow<List<ChatMessageRecord>> = flow {
+        val firestore = db
+        if (firestore == null || auth == null) {
+            emit(emptyList())
+            return@flow
+        }
         val uid = requireUserId()
         check(uid == userId) { "User ID mismatch" }
         val path = "users/$uid/chats"
         emitAll(
-            db.collection("users").document(uid).collection("chats")
+            firestore.collection("users").document(uid).collection("chats")
                 .orderBy("createdAt", Query.Direction.ASCENDING)
                 .snapshots()
                 .map { snapshot ->
@@ -189,6 +208,8 @@ class StudioRepository(
         hasImage: Boolean,
         languageMode: String
     ): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
+        if (auth == null) return Result.success(Unit)
         val path = "users/$userId/chats"
         return try {
             val uid = requireUserId()
@@ -198,7 +219,7 @@ class StudioRepository(
                 languageMode
             } else "AUTO"
             val safeText = text.trim().ifBlank { " " }.take(20000)
-            val docRef = db.collection("users").document(uid).collection("chats").document()
+            val docRef = firestore.collection("users").document(uid).collection("chats").document()
             docRef.set(
                 mapOf(
                     "userId" to uid,
@@ -220,12 +241,14 @@ class StudioRepository(
     }
 
     suspend fun clearChatHistory(userId: String): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
+        if (auth == null) return Result.success(Unit)
         val path = "users/$userId/chats"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Refusing cross-user chat delete." }
-            val docs = db.collection("users").document(uid).collection("chats").get().await()
-            val batch = db.batch()
+            val docs = firestore.collection("users").document(uid).collection("chats").get().await()
+            val batch = firestore.batch()
             docs.documents.forEach { batch.delete(it.reference) }
             batch.commit().await()
             Result.success(Unit)
@@ -238,11 +261,16 @@ class StudioRepository(
     }
 
     fun observeProjects(userId: String): Flow<List<StudioProject>> = flow {
+        val firestore = db
+        if (firestore == null || auth == null) {
+            emit(emptyList())
+            return@flow
+        }
         val uid = requireUserId()
         check(uid == userId) { "User ID mismatch" }
         val path = "users/$uid/projects"
         emitAll(
-            db.collection("users").document(uid).collection("projects")
+            firestore.collection("users").document(uid).collection("projects")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .snapshots()
                 .map { snapshot ->
@@ -266,6 +294,8 @@ class StudioRepository(
         payloadJson: String,
         aspectRatio: String = "9:16"
     ): Result<String> {
+        val firestore = db ?: return Result.success("local_${System.currentTimeMillis()}")
+        if (auth == null) return Result.success("local_${System.currentTimeMillis()}")
         val path = "users/$userId/projects"
         return try {
             val uid = requireUserId()
@@ -273,7 +303,7 @@ class StudioRepository(
             val validKind = if (kind in listOf("VIDEO_MAKER", "VIDEO_EDITOR", "TYPOGRAPHY_REEL", "APP_BUILDER")) {
                 kind
             } else "VIDEO_MAKER"
-            val docRef = db.collection("users").document(uid).collection("projects").document()
+            val docRef = firestore.collection("users").document(uid).collection("projects").document()
             docRef.set(
                 mapOf(
                     "userId" to uid,
@@ -296,12 +326,14 @@ class StudioRepository(
     }
 
     suspend fun deleteStudioProject(userId: String, projectId: String): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
+        if (auth == null) return Result.success(Unit)
         val path = "users/$userId/projects/$projectId"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Refusing cross-user project delete." }
             require(projectId.isNotBlank()) { "Project ID must not be blank" }
-            db.collection("users").document(uid).collection("projects").document(projectId)
+            firestore.collection("users").document(uid).collection("projects").document(projectId)
                 .delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -313,11 +345,16 @@ class StudioRepository(
     }
 
     fun observeInstagramPosts(userId: String): Flow<List<InstagramPostRecord>> = flow {
+        val firestore = db
+        if (firestore == null || auth == null) {
+            emit(emptyList())
+            return@flow
+        }
         val uid = requireUserId()
         check(uid == userId) { "User ID mismatch" }
         val path = "users/$uid/instagram_posts"
         emitAll(
-            db.collection("users").document(uid).collection("instagram_posts")
+            firestore.collection("users").document(uid).collection("instagram_posts")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .snapshots()
                 .map { snapshot ->
@@ -343,13 +380,15 @@ class StudioRepository(
         viewsCount: Long = 0L,
         likesCount: Long = 0L
     ): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
+        if (auth == null) return Result.success(Unit)
         val path = "users/$userId/instagram_posts"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Refusing cross-user IG post write." }
             val validMediaType = if (mediaType in listOf("REELS", "IMAGE", "STORIES")) mediaType else "REELS"
             val validStatus = if (status in listOf("PUBLISHED", "PENDING")) status else "PUBLISHED"
-            val docRef = db.collection("users").document(uid).collection("instagram_posts").document()
+            val docRef = firestore.collection("users").document(uid).collection("instagram_posts").document()
             docRef.set(
                 mapOf(
                     "userId" to uid,
