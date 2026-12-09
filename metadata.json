@@ -1,0 +1,6 @@
+{
+  "name": "Himanshu AI",
+  "description": "All-in-one AI creative studio for chat, video creation, editing, typography reels, Instagram publishing, and app building.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

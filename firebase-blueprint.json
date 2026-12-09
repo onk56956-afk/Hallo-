@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated creator profile and Instagram analytics summary",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner" },
+        "displayName": { "type": "string", "description": "Creator display name" },
+        "email": { "type": "string", "description": "Creator email address" },
+        "instagramConnected": { "type": "boolean", "description": "Whether Instagram Graph API is connected" },
+        "instagramHandle": { "type": "string", "description": "Connected Instagram username" },
+        "instagramAccountId": { "type": "string", "description": "Connected Instagram Business/Creator ID" },
+        "instagramFollowers": { "type": "integer", "description": "Follower count from Instagram Graph API" },
+        "instagramMediaCount": { "type": "integer", "description": "Total media count from Instagram Graph API" },
+        "instagramTotalViews": { "type": "integer", "description": "Total views across tracked reels/posts" },
+        "instagramTotalLikes": { "type": "integer", "description": "Total likes across tracked reels/posts" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "instagramConnected",
+        "instagramFollowers",
+        "instagramMediaCount",
+        "instagramTotalViews",
+        "instagramTotalLikes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessageRecord": {
+      "title": "ChatMessageRecord",
+      "description": "Persisted AI Chat conversation turn",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "hasImage": { "type": "boolean" },
+        "languageMode": { "type": "string", "enum": ["AUTO", "HINDI", "ENGLISH", "HINGLISH"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "hasImage", "languageMode", "createdAt", "updatedAt"]
+    },
+    "StudioProject": {
+      "title": "StudioProject",
+      "description": "Saved creative studio project from Video Maker, Video Editor, Typography Reel Maker, or App Builder",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "kind": { "type": "string", "enum": ["VIDEO_MAKER", "VIDEO_EDITOR", "TYPOGRAPHY_REEL", "APP_BUILDER"] },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "payloadJson": { "type": "string" },
+        "aspectRatio": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "kind", "title", "summary", "payloadJson", "createdAt", "updatedAt"]
+    },
+    "InstagramPostRecord": {
+      "title": "InstagramPostRecord",
+      "description": "Record of content published to Instagram via Graph API",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["REELS", "IMAGE", "STORIES"] },
+        "caption": { "type": "string" },
+        "hashtags": { "type": "string" },
+        "igMediaId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "PENDING"] },
+        "viewsCount": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "mediaType",
+        "caption",
+        "hashtags",
+        "igMediaId",
+        "status",
+        "viewsCount",
+        "likesCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and connected Instagram summary"
+    },
+    "/users/{userId}/chats/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessageRecord" },
+      "description": "User-scoped AI Chat message history"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/StudioProject" },
+      "description": "User-scoped saved AI studio projects"
+    },
+    "/users/{userId}/instagram_posts/{postId}": {
+      "schema": { "$ref": "#/entities/InstagramPostRecord" },
+      "description": "User-scoped Instagram publishing log"
+    }
+  }
+}

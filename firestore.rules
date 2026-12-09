@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+             data.instagramConnected is bool &&
+             (!('instagramHandle' in data) || (data.instagramHandle is string && data.instagramHandle.size() <= 60)) &&
+             (!('instagramAccountId' in data) || (data.instagramAccountId is string && data.instagramAccountId.size() <= 60)) &&
+             data.instagramFollowers is int && data.instagramFollowers >= 0 &&
+             data.instagramMediaCount is int && data.instagramMediaCount >= 0 &&
+             data.instagramTotalViews is int && data.instagramTotalViews >= 0 &&
+             data.instagramTotalLikes is int && data.instagramTotalLikes >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 20000 &&
+             data.hasImage is bool &&
+             data.languageMode in ['AUTO', 'HINDI', 'ENGLISH', 'HINGLISH'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudioProject(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.kind in ['VIDEO_MAKER', 'VIDEO_EDITOR', 'TYPOGRAPHY_REEL', 'APP_BUILDER'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.summary is string && data.summary.size() <= 2000 &&
+             data.payloadJson is string && data.payloadJson.size() <= 60000 &&
+             (!('aspectRatio' in data) || (data.aspectRatio is string && data.aspectRatio.size() <= 20)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInstagramPost(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.mediaType in ['REELS', 'IMAGE', 'STORIES'] &&
+             data.caption is string && data.caption.size() <= 2200 &&
+             data.hashtags is string && data.hashtags.size() <= 1000 &&
+             data.igMediaId is string && data.igMediaId.size() <= 100 &&
+             data.status in ['PUBLISHED', 'PENDING'] &&
+             data.viewsCount is int && data.viewsCount >= 0 &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'instagramConnected',
+                         'instagramFollowers', 'instagramMediaCount',
+                         'instagramTotalViews', 'instagramTotalLikes',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'instagramConnected',
+                         'instagramHandle', 'instagramAccountId',
+                         'instagramFollowers', 'instagramMediaCount',
+                         'instagramTotalViews', 'instagramTotalLikes',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'instagramConnected',
+                         'instagramHandle', 'instagramAccountId',
+                         'instagramFollowers', 'instagramMediaCount',
+                         'instagramTotalViews', 'instagramTotalLikes',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /chats/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'role', 'text', 'hasImage',
+                           'languageMode', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'role', 'text', 'hasImage',
+                           'languageMode', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidChatMessage(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(messageId) &&
+                         isValidChatMessage(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'text', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'kind', 'title', 'summary',
+                           'payloadJson', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'kind', 'title', 'summary',
+                           'payloadJson', 'aspectRatio', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidStudioProject(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         isValidStudioProject(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'summary', 'payloadJson', 'aspectRatio', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      match /instagram_posts/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'mediaType', 'caption', 'hashtags',
+                           'igMediaId', 'status', 'viewsCount', 'likesCount',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'mediaType', 'caption', 'hashtags',
+                           'igMediaId', 'status', 'viewsCount', 'likesCount',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidInstagramPost(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         isValidInstagramPost(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'caption', 'hashtags', 'igMediaId', 'status',
+                           'viewsCount', 'likesCount', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+    }
+  }
+}
